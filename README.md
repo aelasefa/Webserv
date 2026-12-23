@@ -6,14 +6,14 @@
 
 ## Description
 
-**Webserv** is a fully functional HTTP/1.1 web server written from scratch in **C++98**, inspired by the architecture and configuration style of [nginx](https://nginx.org/). It is a core milestone of the 42 school curriculum, designed to give students a deep understanding of how web servers work under the hood.
+**Webserv** is an educational HTTP/1.1 web server written from scratch in **C++98**, inspired by the architecture and configuration style of [nginx](https://nginx.org/). It is a core milestone of the 42 school curriculum, designed to give students a deep understanding of how web servers work under the hood.
 
-The server handles real-world HTTP communication in a **single-threaded, non-blocking** event loop powered by `poll()`. It supports multiple virtual hosts, location-based routing, CGI script execution, file uploads, static file serving, and persistent connections — all without relying on threads or blocking I/O on the main loop.
+The server handles real-world HTTP communication in a **single-threaded, non-blocking** event loop powered by `poll()`. It supports multiple virtual hosts, location-based routing, CGI script execution, file uploads, static file serving, and persistent connections via an event-driven design.
 
 ### Key Features
 
-- **Non-blocking I/O** via `poll()` — single event loop, no threads, no blocking syscalls
-- **HTTP/1.1** compliance: persistent connections (`keep-alive`), correct status codes, headers
+- **Socket multiplexing** via `poll()` — single event loop without worker threads
+- **HTTP/1.1** features: persistent connections (`keep-alive`), correct status codes, headers
 - **Multiple virtual servers** with independent `listen`, `server_name`, `host`, and `error_page` directives
 - **Location blocks** with per-route method restrictions, `autoindex`, `index`, and `return` (redirect)
 - **CGI support** (Python) — fully asynchronous, pipe fds registered in the poll loop
@@ -43,7 +43,7 @@ cd Webserv
 make
 ```
 
-This produces a `webserv` binary in the project root. The build uses `-Wall -Wextra -Werror` flags throughout.
+A successful build produces a `webserv` binary in the project root. The build uses `-Wall -Wextra -Werror` flags throughout. Some newer Clang versions treat the unused line counter in `ConfigParser.cpp` as an error; this is an existing compiler-compatibility issue in the current source.
 
 ### Running the Server
 
@@ -87,12 +87,14 @@ server {
     location /uploads {
         allow_methods  GET POST DELETE;
         autoindex      on;
+        upload_enable  on;
         upload_store   www/uploads/;
     }
 
     location /cgi-bin {
         allow_methods  GET POST;
-        cgi_extension  .py;
+        cgi_ext        .py;
+        cgi_path       /usr/bin/python3;
     }
 }
 ```
@@ -111,7 +113,9 @@ server {
 | `allow_methods` | location | Allowed HTTP methods (GET, POST, DELETE) |
 | `autoindex` | location | Directory listing (`on` / `off`) |
 | `upload_store` | location | Target storage path for uploaded files |
-| `cgi_extension` | location | File extensions handled by CGI |
+| `cgi_ext` | location | File extensions handled by CGI |
+| `cgi_path` | location | Interpreter path(s) matching CGI extensions |
+| `upload_enable` | server / location | Enable file uploads |
 | `return` | location | HTTP redirect to another path |
 
 ### Stress Testing
@@ -125,7 +129,7 @@ brew install siege      # macOS
 siege -c255 -t30S http://localhost:8080/
 ```
 
-Target: **Target 100% availability** with no leaks or hung connections.
+Evaluation goal: high request availability, no leaks or hung connections. Run load tests only against your own local instance; this is not a published benchmark.
 
 ### Cleanup
 
